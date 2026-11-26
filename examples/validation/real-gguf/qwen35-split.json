@@ -1,0 +1,162 @@
+{
+  "created_at_utc": "2026-11-26T15:08:47.229488+00:00",
+  "gguf_reader_revision": "88aaf325a7026ac1127d0897394b0a3d6413dc2a",
+  "numpy_version": "2.3.5",
+  "calculator_sha256": "be3679489d2d650a53c9374eb30c9ed2cdcba095531b6632c4f86f98dfb5cfa8",
+  "architecture": "qwen35",
+  "all_tensor_descriptors_match": true,
+  "original": {
+    "serialized_bytes": "532517120",
+    "tensor_count": 320,
+    "tensor_payload_bytes": "521555200",
+    "stored_elements": "752393024",
+    "header_region_bytes": "10961920",
+    "data_region_non_payload_bytes": "0",
+    "directory_bytes_read": "3996169",
+    "storage_types": [
+      {
+        "type_id": 0,
+        "type_name": "F32",
+        "inventory": {
+          "tensor_count": 133,
+          "unknown_tensor_count": 0,
+          "stored_elements": "498496",
+          "known_payload_bytes": "1993984",
+          "payload_bytes": "1993984"
+        }
+      },
+      {
+        "type_id": 8,
+        "type_name": "Q8_0",
+        "inventory": {
+          "tensor_count": 36,
+          "unknown_tensor_count": 0,
+          "stored_elements": "589824",
+          "known_payload_bytes": "626688",
+          "payload_bytes": "626688"
+        }
+      },
+      {
+        "type_id": 12,
+        "type_name": "Q4_K",
+        "inventory": {
+          "tensor_count": 98,
+          "unknown_tensor_count": 0,
+          "stored_elements": "299892736",
+          "known_payload_bytes": "168689664",
+          "payload_bytes": "168689664"
+        }
+      },
+      {
+        "type_id": 13,
+        "type_name": "Q5_K",
+        "inventory": {
+          "tensor_count": 36,
+          "unknown_tensor_count": 0,
+          "stored_elements": "150994944",
+          "known_payload_bytes": "103809024",
+          "payload_bytes": "103809024"
+        }
+      },
+      {
+        "type_id": 14,
+        "type_name": "Q6_K",
+        "inventory": {
+          "tensor_count": 17,
+          "unknown_tensor_count": 0,
+          "stored_elements": "300417024",
+          "known_payload_bytes": "246435840",
+          "payload_bytes": "246435840"
+        }
+      }
+    ],
+    "files": [
+      {
+        "name": "Qwen3.5-0.8B-Q4_K_M.gguf",
+        "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+      }
+    ]
+  },
+  "split": {
+    "serialized_bytes": "532517472",
+    "tensor_count": 320,
+    "tensor_payload_bytes": "521555200",
+    "stored_elements": "752393024",
+    "header_region_bytes": "10962272",
+    "data_region_non_payload_bytes": "0",
+    "directory_bytes_read": "3996463",
+    "storage_types": [
+      {
+        "type_id": 0,
+        "type_name": "F32",
+        "inventory": {
+          "tensor_count": 133,
+          "unknown_tensor_count": 0,
+          "stored_elements": "498496",
+          "known_payload_bytes": "1993984",
+          "payload_bytes": "1993984"
+        }
+      },
+      {
+        "type_id": 8,
+        "type_name": "Q8_0",
+        "inventory": {
+          "tensor_count": 36,
+          "unknown_tensor_count": 0,
+          "stored_elements": "589824",
+          "known_payload_bytes": "626688",
+          "payload_bytes": "626688"
+        }
+      },
+      {
+        "type_id": 12,
+        "type_name": "Q4_K",
+        "inventory": {
+          "tensor_count": 98,
+          "unknown_tensor_count": 0,
+          "stored_elements": "299892736",
+          "known_payload_bytes": "168689664",
+          "payload_bytes": "168689664"
+        }
+      },
+      {
+        "type_id": 13,
+        "type_name": "Q5_K",
+        "inventory": {
+          "tensor_count": 36,
+          "unknown_tensor_count": 0,
+          "stored_elements": "150994944",
+          "known_payload_bytes": "103809024",
+          "payload_bytes": "103809024"
+        }
+      },
+      {
+        "type_id": 14,
+        "type_name": "Q6_K",
+        "inventory": {
+          "tensor_count": 17,
+          "unknown_tensor_count": 0,
+          "stored_elements": "300417024",
+          "known_payload_bytes": "246435840",
+          "payload_bytes": "246435840"
+        }
+      }
+    ],
+    "files": [
+      {
+        "name": "qwen3.5-00001-of-00003.gguf",
+        "sha256": "c4a55ca3e4c3735084781c2aadac052a1a0b229e86b15b1cfb2b1affd6b8ed90"
+      },
+      {
+        "name": "qwen3.5-00002-of-00003.gguf",
+        "sha256": "56ad50a6458ec049667acd51105157f98f0940ac41c8a0463bc984c605f12dfa"
+      },
+      {
+        "name": "qwen3.5-00003-of-00003.gguf",
+        "sha256": "0d6867df9bdc2164304df1d36e952df8ba783c1d1dbf01505573059a2be92242"
+      }
+    ]
+  },
+  "equal_dense_placement_cases": [],
+  "scope": "GGUF structure and storage accounting, plus optional equality of planner output; not tensor-content equivalence, inference or device measurements"
+}

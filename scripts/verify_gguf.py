@@ -102,7 +102,7 @@ def make_file(path, metadata=(), tensors=(), version=3, alignment=32):
         file.write(header)
         file.flush()
         os.ftruncate(file.fileno(), file_size)
-    return {"path": path, "data_offset": data_offset, "file_size": file_size, "header_bytes": len(header), "records": records}
+    return {"path": path, "data_offset": data_offset, "file_size": file_size, "header_bytes": len(header), "records": records, "metadata": metadata}
 
 
 def scalar_metadata():
@@ -180,12 +180,17 @@ class Checks:
         document = json.loads(result.stdout, parse_constant=reject_constant)
         require(document["schema_version"] == "1", "unexpected schema version")
         artifact = document["artifact"]
-        for name in ("file_size", "data_offset", "known_tensor_bytes"):
+        for name in ("file_size", "known_tensor_bytes"):
             require(isinstance(artifact[name], str) and artifact[name].isdigit(), f"artifact.{name} must be an exact decimal string")
         for name in ("bytes_read", "max_read_end"):
             require(isinstance(artifact["io"][name], str) and artifact["io"][name].isdigit(), f"io.{name} must be an exact decimal string")
-        require(int(artifact["io"]["max_read_end"]) <= int(artifact["data_offset"]), "inspection read tensor payload bytes")
-        require(int(artifact["io"]["bytes_read"]) < HEADER_BOUND, "inspection read exceeds header resource bound")
+        for part in artifact["storage_accounting"]["files"]:
+            require(int(part["io"]["max_read_end"]) <= int(part["data_offset"]), "inspection read tensor payload bytes")
+            require(int(part["io"]["bytes_read"]) <= HEADER_BOUND, "per-file read exceeds header resource bound")
+        if artifact["file_count"] == 1:
+            require(isinstance(artifact["data_offset"], str) and artifact["data_offset"].isdigit(), "single-file data_offset must be an exact decimal string")
+        else:
+            require(artifact["data_offset"] is None, "split artifact has no global data offset")
         if document["command"] == "inspect":
             for tensor in document["tensors"]:
                 for name in ("offset", "absolute_offset", "element_count"):
@@ -409,6 +414,99 @@ def exercise(checks):
     checks.case("invalid Boolean and retained UTF-8 scalar", malformed_scalars)
 
 
+
+def exercise_split(checks):
+    def split_paths(name):
+        return [checks.path(f"{name}-{i:05d}-of-00002") for i in (1, 2)]
+
+    def split_meta(index, total, count=2):
+        return [("split.no", 2, index), ("split.count", 2, count), ("split.tensors.count", 5, total)]
+
+    def accounting_case():
+        first, second = split_paths("中文混合")
+        a = make_file(first, [("general.architecture", 8, "qwen35"), *split_meta(0, 3)],
+                      [Tensor("nonblock.weight", (4,), 0), Tensor("blk.0.a", (256, 2), 12, offset=64)])
+        b = make_file(second, split_meta(1, 3), [Tensor("blk.0.b", (32,), 8)])
+        report = checks.report(["inspect", second])
+        artifact = report["artifact"]
+        storage = artifact["storage_accounting"]
+        require(artifact["architecture"] == "qwen35", "architecture must come from shard one")
+        require(artifact["file_count"] == 2 and artifact["tensor_count"] == 3, "global file/tensor totals")
+        require(storage["total"]["payload_bytes"] == "338" and storage["total"]["stored_elements"] == "548", "mixed-quantization totals")
+        require(storage["by_name_group"]["blk.0"]["payload_bytes"] == "322", "a group crossing shards must be accumulated")
+        require([item["type_name"] for item in storage["by_storage_type"]] == ["F32", "Q8_0", "Q4_K"], "type grouping")
+        require(storage["data_region_non_payload_bytes"] == "48", "aligned inter-tensor gap not counted as payload")
+        require(int(storage["header_region_bytes"]) + 338 + 48 == a["file_size"] + b["file_size"] == int(artifact["file_size"]), "serialized file bytes must reconcile")
+        require([t["file_index"] for t in report["tensors"]] == [1, 1, 2], "file index not preserved")
+        require(report["tensors"][2]["absolute_offset"] == str(b["data_offset"]), "offset must be file local")
+        require(checks.report(["inspect", first]) == report, "entry shard must not change inspection output")
+    checks.case("split GGUF entry via second shard; payload, gap, headers, types, groups and offsets", accounting_case)
+
+    def planning_case():
+        first, second = split_paths("plan")
+        original = model_fixture(checks.path("split-plan-base"), tied=True)
+        tensors = [row[0] for row in original["records"]]
+        make_file(first, [*original["metadata"], *split_meta(0, len(tensors))], tensors[:6])
+        make_file(second, split_meta(1, len(tensors)), tensors[6:])
+        flags = ["--vram", "16GiB", "--ram", "64GiB", "--context", "1K"]
+        a_report = checks.report(["plan", original["path"], *flags])
+        b_report = checks.report(["plan", second, *flags])
+        require(a_report["profile"] == b_report["profile"], "sharding changed parsed architecture or weights")
+        require(a_report["fit"] == b_report["fit"], "sharding changed placement or tied output")
+    checks.case("split GGUF dense plan matches standalone including tied output", planning_case)
+
+    def metadata_only_case():
+        first, second = split_paths("metadata-only")
+        make_file(first, [("general.architecture", 8, "llama"), *split_meta(0, 1)])
+        make_file(second, split_meta(1, 1), [Tensor("weight", (4,), 0)])
+        doc = checks.report(["inspect", second])
+        require(doc["tensors"][0]["file_index"] == 2, "metadata-only first shard shifts file indexes")
+        require(doc["artifact"]["storage_accounting"]["files"][0]["inventory"]["payload_bytes"] == "0", "header-only file must have zero payload")
+    checks.case("metadata-only first split shard", metadata_only_case)
+
+    def unknown_case():
+        first, second = split_paths("unknown")
+        make_file(first, [("general.architecture", 8, "llama"), *split_meta(0, 2)], [Tensor("known", (4,), 0)])
+        make_file(second, split_meta(1, 2), [Tensor("blk.1.unknown", (32,), 991)])
+        doc = checks.report(["inspect", first])["artifact"]
+        require(not doc["complete"] and doc["total_tensor_bytes"] is None, "unknown shard type must invalidate global total")
+        require(doc["known_tensor_bytes"] == "16", "known shard subtotal must remain visible")
+        require(doc["storage_accounting"]["data_region_non_payload_bytes"] is None, "unknown payload cannot be counted as padding")
+        error = checks.error(["plan", first, "--vram", "16GiB", "--ram", "64GiB", "--context", "1K"])
+        require("complete known-type" in error, "partial inventory must not yield a plan")
+    checks.case("unknown layout in second shard does not produce a guessed total or plan", unknown_case)
+
+    def invalid_case(mode, expected):
+        first, second = split_paths(mode)
+        total = 3 if mode == "underfilled" else (1 if mode == "overfilled" else 2)
+        make_file(first, [("general.architecture", 8, "llama"), *split_meta(0, total)], [Tensor("a", (4,), 0)])
+        if mode == "rename":
+            wrong = checks.path("wrong-suffix")
+            first.rename(wrong)
+            first = wrong
+        elif mode != "missing":
+            suffix_meta = [("general.architecture", 8, "qwen2")] if mode == "mismatch" else []
+            make_file(second, [*suffix_meta, *split_meta(0 if mode == "wrong-index" else 1, total)], [Tensor("a" if mode == "duplicate" else "b", (4,), 0)])
+            if mode == "truncated":
+                second.write_bytes(second.read_bytes()[:-1])
+        require(expected in checks.error(["inspect", first, "--json"]), "unexpected split failure")
+    for mode, diagnostic in (
+        ("missing", "cannot open"),
+        ("rename", "canonical filename"),
+        ("wrong-index", "inconsistent split"),
+        ("duplicate", "duplicate tensor across"),
+        ("underfilled", "does not match the assembled"),
+        ("overfilled", "more tensors than declared"),
+        ("mismatch", "model metadata mismatch"),
+        ("truncated", "payload extends beyond file"),
+    ):
+        checks.case(f"splits refuse {mode}", lambda mode=mode, diagnostic=diagnostic: invalid_case(mode, diagnostic))
+
+    checks.case("wrong wire type for split metadata", lambda: checks.bad_fixture("bad-split-type", metadata=[("split.count", 4, 2)]))
+    checks.case("split resource limit", lambda: checks.bad_fixture("too-many-shards", metadata=split_meta(0, 1, count=257)))
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="path to an already-built Native llmcalc executable")
@@ -418,6 +516,7 @@ def main():
     with TemporaryDirectory(prefix="llmcalc-gguf-") as temporary:
         checks = Checks(binary, Path(temporary))
         exercise(checks)
+        exercise_split(checks)
         for failure in checks.failures:
             print("FAIL: " + failure, file=sys.stderr)
         if checks.sparse_evidence:

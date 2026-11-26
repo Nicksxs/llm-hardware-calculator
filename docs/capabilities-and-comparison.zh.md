@@ -14,9 +14,9 @@ MoonBit 实现解析、结构提取、分组与规划；C 只桥接 POSIX 随机
 
 | 能力 | 实现与可核查证据 | 当前边界 |
 | --- | --- | --- |
-| 真实模型文件解析 | [parse.mbt](../src/gguf/parse.mbt)、[格式与 ReaderAt API](gguf.md)：解析 GGUF 元数据与张量目录，检查短读、UInt64 溢出、已知跨度越界和重叠。 | 单个小端 v2/v3 文件；不读取/解码权重值；不支持分片合并、大端或嵌套数组。未知类型保留为不完整清单，不能继续规划。 |
-| 张量级字节核算 | [layout.mbt](../src/gguf/layout.mbt)、[profile.mbt](../src/model/profile.mbt)：按每个张量的实际类型、维度、量化块长度及块存储字节核算，分别统计 embedding、output 和非均匀 block。 | 精确对象是受支持类型的序列化 payload；不等同于驱动、计算缓冲、对齐开销和进程显存峰值。 |
-| 结构与形状校验 | [profile.mbt](../src/model/profile.mbt)、[适配规则](artifact-planning.md)：从文件元数据提取结构，再与张量名称、维度、必需成员交叉检查。 | 仅 dense、full-attention 的 `llama`/`qwen2` 子集；额外张量或不支持特征直接报错，不静默忽略。Qwen2 目前只有合成测试，没有真实硬件加载记录。 |
+| 真实模型文件解析 | [parse.mbt](../src/gguf/parse.mbt)、[格式与 ReaderAt API](gguf.md)：解析 GGUF 元数据与张量目录，检查短读、UInt64 溢出、已知跨度越界和重叠。 | 支持小端 v2/v3 单文件及标准分片汇总；不读取/解码权重值，不支持大端、嵌套数组或任意重命名分片。未知类型保留为不完整清单，不能继续规划。 |
+| 张量级字节核算 | [layout.mbt](../src/gguf/layout.mbt)、[accounting.mbt](../src/artifact_cli/accounting.mbt)：根据实际类型和维度核算，按类型、张量名分组和分片汇总；规划器另外检查 embedding、output 和非均匀块。 | 精确对象是受支持类型的序列化 payload；不等同于驱动、计算缓冲、对齐开销和进程显存峰值。 |
+| 结构与形状校验 | [profile.mbt](../src/model/profile.mbt)、[适配规则](artifact-planning.md)：从文件元数据提取结构，再与张量名称、维度、必需成员交叉检查。 | 仅 dense、full-attention 的 `llama`/`qwen2` 子集；额外张量或不支持特征直接报错，不静默忽略。真实 Qwen2.5 文件已通过结构适配；GPU 放置实测仍见固定的小模型记录。 |
 | 单 GPU + CPU 放置 | [plan.mbt](../src/model/plan.mbt)：按固定 llama.cpp 版本的 output-first 规则评估指定卸载数，或搜索满足 GPU/RAM 预算的最大卸载数；保留 CPU embedding，并核算 tied-output 的 GPU 副本。 | 一张独立显卡与普通 CPU buffer；不是多 GPU、统一内存或通用异构调度器。返回可容纳的方案不代表速度最优。 |
 | KV 与容量报告 | [规划说明](artifact-planning.md)：区分请求 context 与 256-token 对齐后的分配 context，输出 GPU/RAM、steady/loading 和额外预留。 | 一个序列；运行时和加载预留仍是策略参数，未完成校准。量化 KV 只作为已披露的容量场景，运行兼容性未验证。 |
 | 独立对照与后端验证 | [验证总表](validation.md)、[CPU 复现](backend-validation.md)、[CUDA 复现](gpu-validation.md)。 | 下节分别列出证据强度；不能由单元测试数或小模型通过率推断大模型性能。 |
@@ -29,7 +29,7 @@ MoonBit 实现解析、结构提取、分组与规划；C 只桥接 POSIX 随机
 - **CUDA 放置：** RTX 5060 Ti 上七个用例，包括五个官方小模型用例和两个明确标记的衍生 tied-output fixture。逐层 CPU/CUDA0 放置和模型/KV 分配对照通过；不是七个不同真实大模型。[原始报告](../examples/validation/gpu/gpu-runtime-run1.json)
 - **保留反例与限制：** CUDA 的 `ngl=0` 虽将权重/KV 放在 CPU，仍记录 17.69 MiB CUDA compute buffer。设备采样包含其他进程，进程 VRAM 峰值未取得；不能据此声称零 GPU 总占用或普遍内存误差百分比。
 
-这些记录没有建立 27B 容量结论、真实大模型吞吐基准、输出质量结论或普遍后端兼容保证。本次文档更新没有重新运行这些测量。
+这些记录没有建立 27B 容量结论、真实大模型吞吐基准、输出质量结论或普遍后端兼容保证。新增 Qwen 真实文件对照见[本期报告](real-gguf-accounting.zh.md)；上述历史日志未重跑。
 
 ## 3. 与成熟工具如何比较
 
@@ -52,7 +52,7 @@ MoonBit 实现解析、结构提取、分组与规划；C 只桥接 POSIX 随机
 
 项目的现有工程价值在于：将有界二进制解析、类型/形状校验、非均匀层核算、指定卸载评估和独立证据串成可审查的 MoonBit 路径。它不替代上述成熟库，也没有证明比它们更快、更准确或架构覆盖更广。原生语言实现和无外部 Mooncakes 依赖是实现属性，不单独构成功能或性能优势。
 
-## 4. 尚未完成的功能边界
+## 4. 本期明确不做的功能
 
 | 缺口 | 需要补上的工程与验证 |
 | --- | --- |

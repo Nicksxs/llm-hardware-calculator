@@ -58,11 +58,13 @@ fn metadata_json(metadata : @gguf.Metadata) -> Json {
 }
 
 ///|
-fn tensor_json(tensor : @gguf.Tensor) -> Json {
+fn tensor_json(tensor : @gguf.Tensor, file_index? : Int = 1) -> Json {
   {
     "name": Json(tensor.name),
     "dimensions": Json::array(tensor.dimensions.map(exact)),
     "type_id": Json(tensor.type_id),
+    "type_name": Json(@gguf.tensor_type_name(tensor.type_id)),
+    "file_index": Json(file_index),
     "offset": exact(tensor.offset),
     "absolute_offset": exact(tensor.absolute_offset),
     "element_count": exact(tensor.element_count),
@@ -93,13 +95,23 @@ fn tensor_totals(model : @gguf.Model) -> (UInt64?, Int) {
 }
 
 ///|
-fn artifact_json(scan : @nativeio.Scan) -> Json {
+fn artifact_json(scan : @nativeio.Scan, parts : Array[@nativeio.Part]) -> Json {
   let model = scan.model
   let (known, unknown) = tensor_totals(model)
   {
     "gguf_version": Json(model.version),
     "file_size": exact(model.file_size),
-    "data_offset": exact(model.data_offset),
+    "data_offset": if parts.length() == 1 {
+      exact(model.data_offset)
+    } else {
+      Json::null()
+    },
+    "file_count": Json(parts.length()),
+    "architecture": match @gguf.metadata_string(model, "general.architecture") {
+      Some(architecture) => Json(architecture)
+      None => Json::null()
+    },
+    "storage_accounting": inventory_json(scan, parts),
     "metadata_count": Json(model.metadata.length()),
     "tensor_count": Json(model.tensors.length()),
     "complete": Json(model.complete),
@@ -116,13 +128,22 @@ fn artifact_json(scan : @nativeio.Scan) -> Json {
 }
 
 ///|
-pub fn render_inspect_json(scan : @nativeio.Scan) -> String {
+pub fn render_inspect_json(artifact : @nativeio.Artifact) -> String {
+  let { scan, parts, } = artifact
+  let descriptors = []
+  let mut cursor = 0
+  for i, part in parts {
+    for j in cursor..<(cursor + part.tensor_count) {
+      descriptors.push(tensor_json(scan.model.tensors[j], file_index=i + 1))
+    }
+    cursor += part.tensor_count
+  }
   let report : Json = {
     "schema_version": "1",
     "command": "inspect",
-    "artifact": artifact_json(scan),
+    "artifact": artifact_json(scan, parts),
     "metadata": Json::array(scan.model.metadata.map(metadata_json)),
-    "tensors": Json::array(scan.model.tensors.map(tensor_json)),
+    "tensors": Json::array(descriptors),
     "integer_encoding": "raw UInt64 bytes, offsets, dimensions and element counts are decimal strings",
     "scope": "metadata and tensor descriptors only; tensor payload contents, checksums and inference compatibility are not verified",
   }
@@ -138,12 +159,13 @@ fn exact_text(value : UInt64?) -> String {
 }
 
 ///|
-pub fn render_inspect_text(scan : @nativeio.Scan) -> String {
+pub fn render_inspect_text(artifact : @nativeio.Artifact) -> String {
+  let { scan, parts, } = artifact
   let model = scan.model
   let (known, unknown) = tensor_totals(model)
   let lines = [
     "GGUF inspection",
-    "Version: \{model.version}; file size: \{model.file_size} bytes; data offset: \{model.data_offset}",
+    "Version: \{model.version}; total file size: \{model.file_size} bytes across \{parts.length()} file(s)",
     "Metadata entries: \{model.metadata.length()}; tensors: \{model.tensors.length()}",
     "Complete tensor sizes: \{model.complete}; known tensor payload: \{exact_text(known)}; tensors with unknown byte size: \{unknown}",
     "I/O: \{scan.io.read_calls} reads, \{scan.io.bytes_read} bytes read, maximum read end \{scan.io.max_read_end}, maximum request \{scan.io.max_request} bytes",
@@ -162,12 +184,19 @@ pub fn render_inspect_text(scan : @nativeio.Scan) -> String {
   for metadata in model.metadata {
     lines.push("  " + @json.to_json(metadata_json(metadata)).stringify())
   }
+  lines.push("Storage accounting (exact bytes):")
+  lines.push(@json.to_json(inventory_json(scan, parts)).stringify(indent=2))
   lines.push("Tensor descriptors:")
-  for tensor in model.tensors {
-    let shape = tensor.dimensions.map(value => value.to_string()).join(" x ")
-    lines.push(
-      "  \{tensor.name}: shape [\{shape}], type id \{tensor.type_id}, elements \{tensor.element_count}, payload \{exact_text(tensor.byte_size)}, offset \{tensor.offset}, absolute offset \{tensor.absolute_offset}",
-    )
+  let mut cursor = 0
+  for i, part in parts {
+    for j in cursor..<(cursor + part.tensor_count) {
+      let tensor = model.tensors[j]
+      let shape = tensor.dimensions.map(value => value.to_string()).join(" x ")
+      lines.push(
+        "  [file \{i + 1}] \{tensor.name}: shape [\{shape}], type id \{tensor.type_id}, elements \{tensor.element_count}, payload \{exact_text(tensor.byte_size)}, offset \{tensor.offset}, absolute offset \{tensor.absolute_offset}",
+      )
+    }
+    cursor += part.tensor_count
   }
   lines.push(
     "Scope: metadata and tensor descriptors only. Payload contents, checksums and inference compatibility are not verified.",
@@ -299,11 +328,12 @@ fn artifact_status(status : @core.FitStatus) -> String {
 
 ///|
 pub fn render_plan_json(
-  scan : @nativeio.Scan,
+  artifact : @nativeio.Artifact,
   profile : @model.Profile,
   search : @model.PlanSearch,
   options : PlanOptions,
 ) -> String {
+  let { scan, parts, } = artifact
   let plan = match search.plan {
     Some(plan) => plan_json(plan)
     None => Json::null()
@@ -323,7 +353,7 @@ pub fn render_plan_json(
       "kv_precision": Json(@core.kv_precision_name(options.kv_precision)),
       "n_gpu_layers": requested_layers,
     },
-    "artifact": artifact_json(scan),
+    "artifact": artifact_json(scan, parts),
     "profile": profile_json(profile),
     "policy": policy_json(options.policy),
     "fit": {
@@ -352,17 +382,18 @@ fn gib(bytes : Double) -> String {
 
 ///|
 pub fn render_plan_text(
-  scan : @nativeio.Scan,
+  artifact : @nativeio.Artifact,
   profile : @model.Profile,
   search : @model.PlanSearch,
   options : PlanOptions,
 ) -> String {
+  let { scan, parts, } = artifact
   let shape = profile.shape
   let lines = [
     "GGUF artifact plan",
     "Fit: " + artifact_status(search.status),
     "Reason: " + search.reason,
-    "File: \{options.path}; GGUF v\{scan.model.version}; \{scan.model.file_size} bytes",
+    "File: \{options.path}; GGUF v\{scan.model.version}; \{scan.model.file_size} bytes across \{parts.length()} file(s)",
     "Architecture: \{profile.architecture}; layers=\{shape.layers}, KV heads=\{shape.kv_heads}, head dim=\{shape.head_dim}, query heads=\{shape.query_heads}",
     "Source: \{shape.source}",
     "Model context metadata: \{profile.context_length}; requested context: \{options.context}; KV precision: \{@core.kv_precision_name(options.kv_precision)}",

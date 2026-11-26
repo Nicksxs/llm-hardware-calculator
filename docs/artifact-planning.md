@@ -15,6 +15,9 @@ moon run src/cmd/llmcalc --target native -- plan /path/to/model.gguf \
 
 Use an existing supported local model file. There are no `--params` or `--quant` overrides in this path. `inspect` remains available for other architectures or incomplete type inventories. The Basic five-input calculator remains a separate proxy-based path, documented in [methodology](methodology.md).
 
+
+Canonically named GGUF shards are assembled and verified as one model before the same shape and placement checks as a single file. Disk sharding does not imply multi-GPU placement: this release plans only one discrete GPU plus CPU.
+
 ## Supported metadata and tensors
 
 `general.architecture` must be `llama` or `qwen2`. The first adapter supports dense decoder-only full attention, scalar structure values shared across blocks, separate Q/K/V projections, equal K/V head dimensions and one sequence. It does not infer support from a model's display name.

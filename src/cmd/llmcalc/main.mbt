@@ -15,8 +15,8 @@ fn artifact_main(args : Array[String]) -> Unit {
   match command {
     Help => println(@artifact_cli.help_text())
     Inspect(options) => {
-      let scan = match
-        @nativeio.inspect_file(options.path, @gguf.default_limits()) {
+      let artifact = match
+        @nativeio.inspect_artifact(options.path, @gguf.default_limits()) {
         Ok(scan) => scan
         Err(message) => {
           eprintln("llmcalc: " + message)
@@ -26,15 +26,15 @@ fn artifact_main(args : Array[String]) -> Unit {
       }
       println(
         if options.json {
-          @artifact_cli.render_inspect_json(scan)
+          @artifact_cli.render_inspect_json(artifact)
         } else {
-          @artifact_cli.render_inspect_text(scan)
+          @artifact_cli.render_inspect_text(artifact)
         },
       )
     }
     Plan(options) => {
-      let scan = match
-        @nativeio.inspect_file(options.path, @gguf.default_limits()) {
+      let artifact = match
+        @nativeio.inspect_artifact(options.path, @gguf.default_limits()) {
         Ok(scan) => scan
         Err(message) => {
           eprintln("llmcalc: " + message)
@@ -42,7 +42,7 @@ fn artifact_main(args : Array[String]) -> Unit {
           return
         }
       }
-      let profile = match @model.extract_profile(scan.model) {
+      let profile = match @model.extract_profile(artifact.scan.model) {
         Ok(profile) => profile
         Err(message) => {
           eprintln("llmcalc: " + message)
@@ -81,9 +81,9 @@ fn artifact_main(args : Array[String]) -> Unit {
       }
       println(
         if options.json {
-          @artifact_cli.render_plan_json(scan, profile, search, options)
+          @artifact_cli.render_plan_json(artifact, profile, search, options)
         } else {
-          @artifact_cli.render_plan_text(scan, profile, search, options)
+          @artifact_cli.render_plan_text(artifact, profile, search, options)
         },
       )
     }

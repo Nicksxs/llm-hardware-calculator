@@ -2,13 +2,13 @@
 
 MoonBit-native GGUF inspection and tensor-level memory placement planning, with a lightweight parameter-only calculator as a fallback.
 
-**Status: engineering preview, 17 October 2026.** The artifact pipeline reads real GGUF directories, validates supported model structures, and plans actual tensor payload placement for a pinned llama.cpp policy. Two real models have been compared with the official GGUF reader and loaded on a CPU backend. A first seven-case CUDA run on a WSL2 RTX 5060 Ti passed the recorded placement and rounded model/KV buffer checks, using five official-model cases and two derived tied-output cases. No versioned release or general hardware accuracy guarantee is claimed.
+**Status: engineering preview.** The artifact pipeline reads real GGUF directories, validates supported model structures, and plans actual tensor payload placement for a pinned llama.cpp policy. Real single-file and split GGUF directories have been compared with the official GGUF reader. The original two tiny real models were also loaded on a CPU backend. A first seven-case CUDA run on a WSL2 RTX 5060 Ti passed the recorded placement and rounded model/KV buffer checks, using five official-model cases and two derived tied-output cases. No versioned release or general hardware accuracy guarantee is claimed.
 
 ## 功能与证据导览
 
-当前主路径已经实现真实 GGUF 目录解析、逐张量 payload 核算和固定后端的**单 GPU + CPU** 放置规划；参数量公式保留为独立粗估入口。多 GPU、MoE 和真实大模型性能基准尚未完成，现有小模型 CUDA 记录验证的是放置及组件分配。
+当前版本把真实 GGUF 的读取、逐张量核算和单 GPU + CPU 规划分开。支持单文件及标准命名的分片文件；按 GGML 类型、`blk.N` 张量名前缀和文件分别汇总。包括 Qwen3.5 在内的混合架构可检查权重账本，但不能据此推算其运行显存。**多 GPU 明确不在本期范围内。**
 
-[中文功能边界、源码与验证证据、成熟工具对比](docs/capabilities-and-comparison.zh.md) 集中列出已实现、部分验证与未支持的内容，并对照 Accelerate estimate-memory、官方 Python GGUFReader、C++ llama.cpp loader / llama-bench。本次 2026-10-30 文档整理不新增测量或功能。
+[本期改动、真实模型复现与范围](docs/real-gguf-accounting.zh.md) · [中文能力与成熟工具对比](docs/capabilities-and-comparison.zh.md)
 
 ## Inspect a real model
 
@@ -18,7 +18,7 @@ Install the matching [MoonBit toolchain](docs/toolchain.md), then run:
 moon run src/cmd/llmcalc --target native -- inspect /path/to/model.gguf --json
 ```
 
-Inspection returns metadata summaries, tensor names, dimensions, storage types, exact byte counts, offsets and I/O statistics. It reads the header and directory, not the multi-GB weight payload. Unknown tensor types remain visible with incomplete sizes; malformed counts, overflow, truncated or overlapping known spans are errors. Raw 64-bit integers are JSON decimal strings, preserving offsets above `2^53`.
+Inspection returns metadata summaries, tensor names, dimensions, storage types, exact byte counts, offsets and I/O statistics. For standard split filenames such as `model-00001-of-00003.gguf`, pass any shard; all siblings must be present. The storage report reconciles file bytes as header region + tensor payload + other data-region bytes. It reads the header and directory, not the multi-GB weight payload. Unknown tensor types remain visible with incomplete sizes; malformed counts, overflow, truncated or overlapping known spans are errors. Raw 64-bit integers are JSON decimal strings, preserving offsets above `2^53`.
 
 The reusable pure MoonBit `gguf` package accepts a bounded `ReaderAt`; the native file adapter uses a small POSIX C shim only for OS file access. See [format support, limits and API](docs/gguf.md).
 
@@ -29,7 +29,7 @@ moon run src/cmd/llmcalc --target native -- plan /path/to/model.gguf \
   --vram 16GiB --ram 64GiB --context 8K --json
 ```
 
-The first supported profiles are dense, full-attention `llama` and `qwen2` with the documented tensor/shape subset. The planner derives architecture values from GGUF metadata and checks them against real tensor dimensions. It separately accounts for embeddings, output tensors, nonuniform transformer blocks and tied-output copies. It rejects incomplete sizes, unrecognized tensor roles and unsupported architecture features instead of falling back to an average layer size.
+For a compatible model, the planner accepts the same single-file and split inputs. The supported profiles are dense, full-attention `llama` and `qwen2` with the documented tensor/shape subset. The planner derives architecture values from GGUF metadata and checks them against real tensor dimensions. It separately accounts for embeddings, output tensors, nonuniform transformer blocks and tied-output copies. It rejects incomplete sizes, unrecognized tensor roles and unsupported architecture features instead of falling back to an average layer size.
 
 The pinned backend revision is `88aaf325a7026ac1127d0897394b0a3d6413dc2a`. Its offload slots are **output-first**: `n_gpu_layers=1` offloads output only, then subsequent slots offload the last transformer blocks. Input embeddings remain on the CPU; the highest supported result is therefore called `MAX_OFFLOAD`, not full model residency on the GPU. Tied output on the GPU requires an additional embedding copy.
 
@@ -45,11 +45,11 @@ Reports include every tensor placement, exact payload conservation, requested an
 | --- | --- |
 | MoonBit native tests, warnings denied | 100/100 passed |
 | Existing manual-calculator CLI verification | 42/42 cases, 44 real processes |
-| GGUF CLI verification | 29/29 cases, 56 real processes |
+| GGUF CLI verification | 43/43 cases, 73 real processes |
 | Validation-tool guards and allocation/log checks, no GPU used | 25/25 passed |
-| Real GGUF versus pinned official reader | 2 models, all 105 tensor descriptors matched |
+| Real GGUF versus pinned official reader | Historical: 2 tiny models, 105 matched descriptors; extension: Qwen2.5 and Qwen3.5, 611 matched original-file descriptors plus split checks |
 | Actual sparse-file inspection | 4,294,967,460 logical bytes; 109 bytes read; no tensor payload read |
-| CPU backend loading comparison | 4/4 runs; model and allocated KV predictions within the backend log rounding intervals |
+| CPU backend loading comparison | Historical tiny models: 4/4 runs. Added Qwen2.5 single/split: 4/4 runs. Model and allocated KV predictions within backend log rounding intervals |
 | CUDA backend comparison, WSL2 RTX 5060 Ti | 7/7 cases; per-layer model/KV placement matched and allocation oracle fell within printed buffer intervals |
 
 The sparse-file fixture allocated 4,096 disk bytes on the local filesystem. A separate virtual `ReaderAt` test covers offsets above `2^53`; this is not presented as a physical petabyte-file test. CPU peak process RSS is measured independently via `wait4` and is kept separate from backend buffer totals and OS planning reserves. Periodic `ps` sampling was unavailable in the local sandbox, so no steady-state RSS claim is made.
@@ -58,9 +58,9 @@ The sparse-file fixture allocated 4,096 disk bytes on the local filesystem. A se
 
 [CUDA results and reproduction](docs/gpu-validation.md) describe the 17 October run on driver 581.57 with CUDA 13.0 (NVCC 13.0.48): output-only, partial and maximum offload, context 257 allocated as 512, and retention of CPU input embeddings alongside a tied GPU output copy. The [CUDA report and its 14 logs](examples/validation/gpu/gpu-runtime-run1.json) record exact inputs and checks. Model/KV logs have two decimal MiB precision; agreement is limited to their rounding intervals. Each case has two or three valid in-run device-memory samples; process VRAM peak remains unavailable. The `ngl=0` weight/KV baseline still logged a 17.69 MiB CUDA0 compute buffer, so it does not validate a zero-total-GPU budget.
 
-These small-model measurements do not establish general GPU accuracy, large-model capacity, calibrated runtime reserves, acceptable generation speed, model quality, all-backend compatibility or hackathon acceptance. Qwen2 hardware loading and quantized KV compatibility remain unverified. No model weights or upstream inference engine are embedded in this repository.
+These small-model measurements do not establish general GPU accuracy, large-model capacity, calibrated runtime reserves, acceptable generation speed, model quality, all-backend compatibility or hackathon acceptance. Qwen2 GPU loading and quantized KV compatibility remain unverified. No model weights or upstream inference engine are embedded in this repository.
 
-The four CPU runs remain a separate historical evidence set with their recorded calculator binary and capture time. The CUDA report identifies the calculator and backend binaries used for its seven cases. Tokenizer fallback and context-window warnings are retained; output quality is not assessed.
+The four original tiny-model CPU runs remain a separate historical evidence set with their recorded calculator binary and capture time. The CUDA report identifies the calculator and backend binaries used for its seven cases. Tokenizer fallback and context-window warnings are retained; output quality is not assessed.
 
 ## Manual estimate mode
 
@@ -89,13 +89,13 @@ python3 scripts/verify_gpu_tools.py
 
 The generated `.exe` name is also used on macOS and Linux. The calculator has no external Mooncakes dependencies; native file access requires a POSIX platform with 64-bit offsets. Basic integration tests use only Python's standard library. Optional official-reader verification additionally needs the pinned Python dependencies listed in `scripts/validation-requirements.txt`.
 
-[Native CI](https://github.com/Nicksxs/llm-hardware-calculator/actions/workflows/ci.yml) runs compilation, warnings-as-errors tests, formatting, release build and both CLI verifiers on Linux. [CI setup](docs/ci.md) pins toolchain archives and hashes. JS, Wasm, web UI, split GGUF, MoE, MLA, sliding/hybrid attention, multi-GPU and unified-memory planning remain outside this delivery.
+[Native CI](https://github.com/Nicksxs/llm-hardware-calculator/actions/workflows/ci.yml) runs compilation, warnings-as-errors tests, formatting, release build and both CLI verifiers on Linux. [CI setup](docs/ci.md) pins toolchain archives and hashes. JS/Wasm, a web UI, MoE/MLA/sliding or hybrid attention placement, multi-GPU, and unified-memory planning remain outside this delivery.
 
 Package layout: `gguf` for pure binary parsing, `nativeio` for file access, `model` for checked tensor profiles and placement, `artifact_cli` for real-file commands, `core` and `cli` for manual estimation, and `cmd/llmcalc` for process entry.
 
 ## 中文简述
 
-项目现已实现“读取真实 GGUF → 校验并统计张量 → 提取模型结构 → 按固定后端规则规划卸载”的完整路径，保留原五项输入估算入口。MoonBit 承担二进制解析、整数范围校验、结构提取、张量分组与规划；C 仅桥接随机文件读取，Python 用于独立验收与测量。两个真实模型的目录对照和四次 CPU 加载已有记录；WSL2 RTX 5060 Ti 上首轮七项 CUDA 后端实测通过，包括五项官方小模型和两项明确标注的衍生 tied fixture。结果限定于逐层放置和日志舍入区间内的模型/KV 分配对照，尚未校准运行时预留或验证大模型容量。
+项目现已实现“读取真实 GGUF → 校验并统计张量 → 提取模型结构 → 按固定后端规则规划卸载”的完整路径，保留原五项输入估算入口。MoonBit 承担二进制解析、整数范围校验、结构提取、张量分组与规划；C 仅桥接随机文件读取，Python 用于独立验收与测量。历史记录包括两个小模型的目录对照和四次 CPU 加载；WSL2 RTX 5060 Ti 上首轮七项 CUDA 后端实测通过，包括五项官方小模型和两项明确标注的衍生 tied fixture。结果限定于逐层放置和日志舍入区间内的模型/KV 分配对照，尚未校准运行时预留或验证大模型容量。
 
 [早期设计记录](docs/project-proposal.md)仅供参考，当前功能与验证结果以本文及相关文档为准。
 

@@ -1,0 +1,250 @@
+{
+  "schema_version": "1",
+  "created_at_utc": "2026-11-26T15:08:24.256173+00:00",
+  "backend_revision": "88aaf325a7026ac1127d0897394b0a3d6413dc2a",
+  "backend_version": "version: 0.7.0-dev (build 1, commit 88aaf325a7026ac1127d0897394b0a3d6413dc2a)\nbuilt with GNU 14.2.0 for Linux x86_64",
+  "backend_binary_sha256": "59141755f31da4736a073aab28a5308e3f021596139e695f35f602965e842456",
+  "calculator_binary_sha256": "be3679489d2d650a53c9374eb30c9ed2cdcba095531b6632c4f86f98dfb5cfa8",
+  "platform": {
+    "system": "Linux",
+    "release": "6.18.57",
+    "machine": "x86_64"
+  },
+  "mode": "CPU only; GPU and offload hardware behavior were not measured",
+  "measurement_boundary": "exact file tensor payload and raw/padded KV predictions versus rounded backend logs; process RSS includes code, allocator and other buffers, and is not compared with policy OS reserves",
+  "all_passed": true,
+  "runs": [
+    {
+      "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "file_size": 491400032,
+      "context_requested": 128,
+      "context_allocated": 256,
+      "raw_kv_payload_bytes": 1572864,
+      "allocated_kv_payload_bytes": 3145728,
+      "tensor_payload_bytes": 485452288,
+      "backend_buffers": [
+        {
+          "device": "CPU",
+          "kind": "model",
+          "reported_value": 462.96,
+          "reported_unit": "MiB",
+          "rounded_bytes": 485448744.96,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "output",
+          "reported_value": 0.58,
+          "reported_unit": "MiB",
+          "rounded_bytes": 608174.08,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "KV",
+          "reported_value": 3.0,
+          "reported_unit": "MiB",
+          "rounded_bytes": 3145728.0,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "compute",
+          "reported_value": 38.31,
+          "reported_unit": "MiB",
+          "rounded_bytes": 40170946.56,
+          "rounding_half_interval_bytes": 5242.88
+        }
+      ],
+      "component_comparisons": [
+        {
+          "component": "model",
+          "prediction_bytes": 485452288,
+          "difference_from_rounded_backend_bytes": -3543.0400000214577,
+          "within_reported_rounding_interval": true
+        },
+        {
+          "component": "KV",
+          "prediction_bytes": 3145728,
+          "difference_from_rounded_backend_bytes": 0.0,
+          "within_reported_rounding_interval": true
+        }
+      ],
+      "observed_process": {
+        "exit_code": 0,
+        "elapsed_seconds": 2.500539,
+        "os_peak_rss_bytes": 552030208,
+        "rss_sample_count": 176,
+        "sampled_peak_rss_bytes": 552316928,
+        "last_sampled_rss_bytes": 60055552,
+        "rss_sampling_error": null,
+        "rss_note": "wait4 OS process high-water RSS; samples are not a separately identified steady-state phase"
+      },
+      "log": "qwen2.5-0.5b-instruct-q4_k_m-ctx128.log",
+      "command_template": [
+        "llama-completion",
+        "-m",
+        "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        "-c",
+        "128",
+        "-n",
+        "32",
+        "-t",
+        "2",
+        "-b",
+        "64",
+        "-ub",
+        "64",
+        "-ngl",
+        "0",
+        "--device",
+        "none",
+        "--fit",
+        "off",
+        "--no-repack",
+        "--load-mode",
+        "none",
+        "--lazy-mode",
+        "off",
+        "-fa",
+        "off",
+        "-ctk",
+        "f16",
+        "-ctv",
+        "f16",
+        "-no-cnv",
+        "-p",
+        "Once upon a time",
+        "-lv",
+        "4",
+        "--no-display-prompt"
+      ],
+      "warnings": [
+        "Tensor payloads exclude backend buffer alignment, repacking, graph buffers and driver allocations.",
+        "Placement assumes single discrete GPU, standard CPU buffers, no repack/host/ACCEL overrides, and supported preferred-device kernels; fallback is not simulated.",
+        "Only separate Q/K/V dense full-attention tensors are supported; fused QKV, rope-factor tensors and adapters require separate support.",
+        "Stored tensor element count is reported; it is not certified trainable parameter count.",
+        "A parsed tensor directory does not certify payload contents, tokenizer validity or successful backend loading.",
+        "kv_bytes describes requested-context payload; allocated_context and allocated_kv_bytes include the pinned single-sequence 256-token padding and drive the ledger. Buffer alignment remains separate."
+      ],
+      "passed": true
+    },
+    {
+      "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "file_size": 491400032,
+      "context_requested": 512,
+      "context_allocated": 512,
+      "raw_kv_payload_bytes": 6291456,
+      "allocated_kv_payload_bytes": 6291456,
+      "tensor_payload_bytes": 485452288,
+      "backend_buffers": [
+        {
+          "device": "CPU",
+          "kind": "model",
+          "reported_value": 462.96,
+          "reported_unit": "MiB",
+          "rounded_bytes": 485448744.96,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "output",
+          "reported_value": 0.58,
+          "reported_unit": "MiB",
+          "rounded_bytes": 608174.08,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "KV",
+          "reported_value": 6.0,
+          "reported_unit": "MiB",
+          "rounded_bytes": 6291456.0,
+          "rounding_half_interval_bytes": 5242.88
+        },
+        {
+          "device": "CPU",
+          "kind": "compute",
+          "reported_value": 38.38,
+          "reported_unit": "MiB",
+          "rounded_bytes": 40244346.88,
+          "rounding_half_interval_bytes": 5242.88
+        }
+      ],
+      "component_comparisons": [
+        {
+          "component": "model",
+          "prediction_bytes": 485452288,
+          "difference_from_rounded_backend_bytes": -3543.0400000214577,
+          "within_reported_rounding_interval": true
+        },
+        {
+          "component": "KV",
+          "prediction_bytes": 6291456,
+          "difference_from_rounded_backend_bytes": 0.0,
+          "within_reported_rounding_interval": true
+        }
+      ],
+      "observed_process": {
+        "exit_code": 0,
+        "elapsed_seconds": 1.646894,
+        "os_peak_rss_bytes": 556568576,
+        "rss_sample_count": 110,
+        "sampled_peak_rss_bytes": 556773376,
+        "last_sampled_rss_bytes": 58150912,
+        "rss_sampling_error": null,
+        "rss_note": "wait4 OS process high-water RSS; samples are not a separately identified steady-state phase"
+      },
+      "log": "qwen2.5-0.5b-instruct-q4_k_m-ctx512.log",
+      "command_template": [
+        "llama-completion",
+        "-m",
+        "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        "-c",
+        "512",
+        "-n",
+        "32",
+        "-t",
+        "2",
+        "-b",
+        "64",
+        "-ub",
+        "64",
+        "-ngl",
+        "0",
+        "--device",
+        "none",
+        "--fit",
+        "off",
+        "--no-repack",
+        "--load-mode",
+        "none",
+        "--lazy-mode",
+        "off",
+        "-fa",
+        "off",
+        "-ctk",
+        "f16",
+        "-ctv",
+        "f16",
+        "-no-cnv",
+        "-p",
+        "Once upon a time",
+        "-lv",
+        "4",
+        "--no-display-prompt"
+      ],
+      "warnings": [
+        "Tensor payloads exclude backend buffer alignment, repacking, graph buffers and driver allocations.",
+        "Placement assumes single discrete GPU, standard CPU buffers, no repack/host/ACCEL overrides, and supported preferred-device kernels; fallback is not simulated.",
+        "Only separate Q/K/V dense full-attention tensors are supported; fused QKV, rope-factor tensors and adapters require separate support.",
+        "Stored tensor element count is reported; it is not certified trainable parameter count.",
+        "A parsed tensor directory does not certify payload contents, tokenizer validity or successful backend loading.",
+        "kv_bytes describes requested-context payload; allocated_context and allocated_kv_bytes include the pinned single-sequence 256-token padding and drive the ledger. Buffer alignment remains separate."
+      ],
+      "passed": true
+    }
+  ]
+}

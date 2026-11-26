@@ -222,7 +222,14 @@ fn parse_internal(
     if key == "general.alignment" && type_id != 4UL {
       raise FormatError("general.alignment must have UINT32 metadata type")
     }
+    if ((key == "split.no" || key == "split.count") && type_id != 2UL) ||
+      (key == "split.tensors.count" && type_id != 5UL) {
+      raise FormatError("invalid GGUF metadata type for " + key)
+    }
     let value = c.value(type_id.to_int())
+    if key == "split.tensors.count" && value is IntValue(n) && n < 0L {
+      raise FormatError("negative split.tensors.count")
+    }
     if key == "general.alignment" {
       alignment = match value {
         UIntValue(n) => n
